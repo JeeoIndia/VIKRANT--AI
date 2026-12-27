@@ -1,7 +1,7 @@
 {
-  "name": "shehbaz-md",
+  "name": "vikrant-ai",
   "version": "1.0.0",
-  "description": "⚡ SHEHBAZ-MD - Advanced WhatsApp Multi-Device Bot",
+  "description": "VIKRANT AI - Secure AI-powered WhatsApp assistant",
   "main": "index.js",
   "type": "module",
   "engines": {
@@ -10,7 +10,8 @@
   },
   "scripts": {
     "start": "node index.js",
-    "build": "npm install"
+    "build": "npm install",
+    "test": "node --test"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "7.0.0-rc13",
