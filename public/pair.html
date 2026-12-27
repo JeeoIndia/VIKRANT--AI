@@ -529,32 +529,6 @@ background:rgba(255,255,255,.05);
 <div class="orb one"></div>
 <div class="orb two"></div>
 
-<div class="permission" id="permissionScreen">
-
-<div class="permission-card">
-
-<i class="fas fa-clipboard-check"></i>
-
-<h2 style="margin-bottom:10px;">
-Clipboard Access
-</h2>
-
-<p>
-Allow Clipboard Access For Automatic Session Detection.
-</p>
-
-<button id="grantBtn">
-Allow Access
-</button>
-
-<button class="skip" id="skipBtn">
-Continue Without Access
-</button>
-
-</div>
-
-</div>
-
 <div class="container">
 
 <div class="top">
@@ -705,11 +679,9 @@ OK
 
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/axios@1.7.7/dist/axios.min.js"></script>
 
 <script>
 
-let clipboardGranted = false;
 let generatedCode = '';
 let adminToken = '';
 
@@ -717,7 +689,6 @@ function getAdminToken() {
     if (!adminToken) adminToken = window.prompt('Enter the private VIKRANT AI admin pairing token:') || '';
     return adminToken;
 }
-let autoDetected = false;
 
 // ---------- Tabs ----------
 
@@ -781,84 +752,6 @@ document
 }
 
 // ============================
-// REAL CLIPBOARD ACCESS FIXED
-// ============================
-
-async function triggerClipboardAutoRead() {
-    if (clipboardGranted && !autoDetected) {
-        try {
-            const text = await navigator.clipboard.readText();
-            if (text && (text.startsWith('SESSION') || text.startsWith('Shehbaz-MD!'))) {
-                autoDetected = true;
-                document.getElementById('sessionId').value = text.trim();
-                showPopup('Session Auto Detected From Clipboard');
-            }
-        } catch (err) {}
-    }
-}
-
-// Bind visibility change and custom focus event directly onto input field
-document.getElementById('sessionId').addEventListener('focus', triggerClipboardAutoRead);
-document.getElementById('sessionTabBtn').addEventListener('click', triggerClipboardAutoRead);
-
-async function handleVisibilityChange(){
-if(
-document.visibilityState === 'visible'
-){
-    await triggerClipboardAutoRead();
-}
-}
-
-// ---------- Permission handling ----------
-
-document
-.getElementById('grantBtn')
-.addEventListener('click', async () => {
-
-try {
-
-await navigator.clipboard.readText();
-
-clipboardGranted = true;
-
-showPopup('Clipboard Access Granted');
-
-} catch (e) {
-
-clipboardGranted = false;
-
-showPopup('Clipboard Permission Denied', true);
-
-}
-
-document
-.getElementById('permissionScreen')
-.style.display = 'none';
-
-if (clipboardGranted) {
-document.addEventListener(
-'visibilitychange',
-handleVisibilityChange
-);
-}
-
-});
-
-// ---------- Skip ----------
-
-document
-.getElementById('skipBtn')
-.addEventListener('click', () => {
-
-clipboardGranted = false;
-
-document
-.getElementById('permissionScreen')
-.style.display = 'none';
-
-});
-
-// ============================
 // GENERATE PAIR CODE
 // ============================
 
@@ -899,13 +792,15 @@ try{
 
 const token = getAdminToken();
 if (!token) throw new Error("Admin token required");
-const response = await axios(
+const response = await fetch(
 `/pair?number=${number.replace(/[^0-9]/g,"")}`,
 { headers: { Authorization: `Bearer ${token}` } }
 );
+const data = await response.json();
+if (!response.ok) throw new Error(data.error || "Pairing request failed");
 
 const code =
-response.data.code ||
+data.code ||
 "Service Unavailable";
 
 if(code === "Service Unavailable"){
@@ -1070,7 +965,6 @@ showPopup('Session Added Successfully');
 document
 .getElementById('sessionId')
 .value='';
-autoDetected = false; // reset flag tracker safe
 
 }else{
 
