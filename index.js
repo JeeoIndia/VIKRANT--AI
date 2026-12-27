@@ -4,7 +4,6 @@
 
 import express from "express";
 import bodyParser from "body-parser";
-import cors from "cors";
 import { fileURLToPath } from "url";
 import path from "path";
 import fs from "fs-extra";
@@ -14,7 +13,7 @@ import chalk from "chalk";
 import figlet from "figlet";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
-import { timingSafeEqual } from "crypto";
+import { constantTimeTokenMatch } from "./lib/security.js";
 
 dotenv.config();
 
@@ -54,6 +53,7 @@ const messageCache = new Map();
 const connectionMessageSent = new Map();
 const groupSettings = new Map();
 const cooldownMap = new Map();
+const pairingRequestTracker = new Map();
 
 async function showUltimateBanner() {
     console.clear();
@@ -68,9 +68,8 @@ async function showUltimateBanner() {
 }
 
 const app = express();
-app.use(cors({ origin: "*" }));
-app.use(bodyParser.json({ limit: '50mb' }));
-app.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
+app.use(bodyParser.json({ limit: "2mb" }));
+app.use(bodyParser.urlencoded({ extended: false, limit: "2mb" }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 async function connectDatabase() {
@@ -123,11 +122,26 @@ function requireAdminToken(req, res, next) {
     if (!PAIRING_ADMIN_TOKEN) {
         return res.status(503).json({ success: false, error: "Admin API is disabled: PAIRING_ADMIN_TOKEN is not configured." });
     }
-    const expectedBuffer = Buffer.from(PAIRING_ADMIN_TOKEN);
-    const suppliedBuffer = Buffer.from(supplied);
-    if (expectedBuffer.length !== suppliedBuffer.length || !timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+    if (!constantTimeTokenMatch(PAIRING_ADMIN_TOKEN, supplied)) {
         return res.status(401).json({ success: false, error: "Unauthorized." });
     }
+    return next();
+}
+
+function rateLimitPairing(req, res, next) {
+    const now = Date.now();
+    const windowMs = 15 * 60 * 1000;
+    const limit = 5;
+    const key = req.ip || req.socket.remoteAddress || "unknown";
+    const current = pairingRequestTracker.get(key);
+    if (!current || now - current.windowStart >= windowMs) {
+        pairingRequestTracker.set(key, { windowStart: now, count: 1 });
+        return next();
+    }
+    if (current.count >= limit) {
+        return res.status(429).json({ success: false, error: "Too many pairing requests. Try again later." });
+    }
+    current.count += 1;
     return next();
 }
 
@@ -519,7 +533,7 @@ app.get("/", (req, res) => {
 });
 
 // FIXED: Accepts raw base64 session from pair.js
-app.post("/", requireAdminToken, async (req, res) => {
+app.post("/", requireAdminToken, rateLimitPairing, async (req, res) => {
     try {
         const { session_id } = req.body;
         
@@ -617,7 +631,7 @@ app.post("/", requireAdminToken, async (req, res) => {
     }
 });
 
-app.use("/pair", requireAdminToken, pairRouter);
+app.use("/pair", requireAdminToken, rateLimitPairing, pairRouter);
 
 app.get("/api/sessions", requireAdminToken, (req, res) => {
     const sessions = sessionManager.getAll().map(s => ({
