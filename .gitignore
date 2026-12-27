@@ -1,9 +1,12 @@
 # Dependencies
 node_modules/
-package-lock.json
 
 # Environment & Secrets
 .env
+.env.*
+!.env.example
+config.env
+config.env.*
 .env.local
 .env.production
 
@@ -15,6 +18,7 @@ creds.json
 
 # Bot Temp Files
 temp/
+temp_*/
 logs/
 *.log
 
