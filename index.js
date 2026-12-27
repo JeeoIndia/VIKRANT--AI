@@ -14,6 +14,7 @@ import chalk from "chalk";
 import figlet from "figlet";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
+import { timingSafeEqual } from "crypto";
 
 dotenv.config();
 
@@ -43,9 +44,10 @@ import sessionManager from './lib/sessionManager.js';
 import commandRegistry from './lib/commandRegistry.js';
 
 const PORT = process.env.PORT || 8000;
-const ownerNumbers = (process.env.OWNER_NUMBER || "923212844383").split(',');
+const ownerNumbers = (process.env.OWNER_NUMBER || "").split(",").map(n => n.trim()).filter(Boolean);
+const PAIRING_ADMIN_TOKEN = process.env.PAIRING_ADMIN_TOKEN || "";
 const PREFIX = config.PREFIX || '.';
-const MONGODB_URI = process.env.MONGODB_URI || "your mangodb string";
+const MONGODB_URI = process.env.MONGODB_URI || "";
 
 const activeSessions = new Map();
 const messageCache = new Map(); 
@@ -72,6 +74,7 @@ app.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 async function connectDatabase() {
+    if (!MONGODB_URI) throw new Error("MONGODB_URI is required. Configure it in the deployment environment.");
     try {
         await mongoose.connect(MONGODB_URI);
         console.log(chalk.green(`✓ MongoDB Connected`));
@@ -115,7 +118,21 @@ async function loadPlugins() {
     console.log(chalk.green(`✓ Loaded ${loaded} plugin(s)${failed ? chalk.red(`, ${failed} failed`) : ''}\n`));
 }
 
+function requireAdminToken(req, res, next) {
+    const supplied = req.get("authorization")?.replace(/^Bearer\\s+/i, "") || "";
+    if (!PAIRING_ADMIN_TOKEN) {
+        return res.status(503).json({ success: false, error: "Admin API is disabled: PAIRING_ADMIN_TOKEN is not configured." });
+    }
+    const expectedBuffer = Buffer.from(PAIRING_ADMIN_TOKEN);
+    const suppliedBuffer = Buffer.from(supplied);
+    if (expectedBuffer.length !== suppliedBuffer.length || !timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+        return res.status(401).json({ success: false, error: "Unauthorized." });
+    }
+    return next();
+}
+
 function isOwner(number) {
+    if (!number) return false;
     const cleanNumber = number.replace(/[^0-9]/g, '');
     return ownerNumbers.some(owner => owner.replace(/[^0-9]/g, '') === cleanNumber);
 }
@@ -502,7 +519,7 @@ app.get("/", (req, res) => {
 });
 
 // FIXED: Accepts raw base64 session from pair.js
-app.post("/", async (req, res) => {
+app.post("/", requireAdminToken, async (req, res) => {
     try {
         const { session_id } = req.body;
         
@@ -542,7 +559,11 @@ app.post("/", async (req, res) => {
             return res.status(400).json({ success: false, error: "Failed to extract user number" });
         }
 
-        console.log(chalk.green(`✓ User: +${userNumber}`));
+        if (!isOwner(userNumber)) {
+            return res.status(403).json({ success: false, error: "This session number is not listed in OWNER_NUMBER." });
+        }
+
+        console.log(chalk.green("✓ Authorized owner session received."));
 
         const db = mongoose.connection.db;
         const collection = db.collection('sessions');
@@ -596,9 +617,9 @@ app.post("/", async (req, res) => {
     }
 });
 
-app.use("/pair", pairRouter);
+app.use("/pair", requireAdminToken, pairRouter);
 
-app.get("/api/sessions", (req, res) => {
+app.get("/api/sessions", requireAdminToken, (req, res) => {
     const sessions = sessionManager.getAll().map(s => ({
         number: s.number,
         status: s.status,
@@ -607,7 +628,7 @@ app.get("/api/sessions", (req, res) => {
     res.json({ success: true, sessions });
 });
 
-app.get("/api/stats", (req, res) => {
+app.get("/api/stats", requireAdminToken, (req, res) => {
     res.json({
         success: true,
         sessions: activeSessions.size,
@@ -619,6 +640,8 @@ app.get("/api/stats", (req, res) => {
 // START APPLICATION
 // ===============================
 async function start() {
+    if (!ownerNumbers.length) throw new Error("OWNER_NUMBER is required. Set your WhatsApp number with country code, without +.");
+    if (!PAIRING_ADMIN_TOKEN || PAIRING_ADMIN_TOKEN.length < 32) throw new Error("PAIRING_ADMIN_TOKEN is required and must be at least 32 characters.");
     await showUltimateBanner();
     await connectDatabase(); 
     await setupDirectories();
