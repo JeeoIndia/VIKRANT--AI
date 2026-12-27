@@ -119,7 +119,7 @@ async function loadPlugins() {
 }
 
 function requireAdminToken(req, res, next) {
-    const supplied = req.get("authorization")?.replace(/^Bearer\\s+/i, "") || "";
+    const supplied = req.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
     if (!PAIRING_ADMIN_TOKEN) {
         return res.status(503).json({ success: false, error: "Admin API is disabled: PAIRING_ADMIN_TOKEN is not configured." });
     }
