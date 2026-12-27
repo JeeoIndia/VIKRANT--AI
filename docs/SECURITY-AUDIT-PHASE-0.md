@@ -10,6 +10,7 @@ Static review and initial hardening of the forked WhatsApp bot. This is not a pe
 - Protected the pairing route, session-import POST route, and session/statistics APIs with the admin token.
 - Added an in-memory IP-based limit of five pairing/session-import requests per 15-minute window.
 - Restricted pairing and session import UI requests to send the bearer token entered by the administrator; the token is held only in page memory.
+- Removed automatic clipboard reads from the pairing page so website scripts do not silently inspect copied session credentials; session tokens must be pasted deliberately.
 - Session import verifies that the decoded WhatsApp account number is present in `OWNER_NUMBER`.
 - Reduced Express JSON and URL-encoded request body limits from 50 MB to 2 MB and disabled cross-origin access middleware because the supplied UI is same-origin.
 - Removed example API secret values and the example developer phone number.
@@ -37,7 +38,8 @@ Open the pairing page only after the admin token is configured. It will prompt f
 - Configure MongoDB network access restrictions, least-privilege credentials, backups, and encryption-at-rest. Existing WhatsApp session records require special protection.
 - Replace in-memory rate limiting with a shared store if multiple app instances are deployed.
 - Review the pairing/session lifecycle and test reconnect, logout, duplicate-session, and failure recovery.
-- Add dependency scanning and commit a verified lockfile.
+- Resolve the dependency audit findings before deployment. Initial CI install reported 16 dependency vulnerabilities (2 moderate, 12 high, 2 critical); inspect the detailed report and upgrade or pin affected packages with regression tests.
+- Commit a verified lockfile after dependency remediation.
 - Do not deploy the public bot until these checks pass.
 
 ## Important
