@@ -711,6 +711,12 @@ OK
 
 let clipboardGranted = false;
 let generatedCode = '';
+let adminToken = '';
+
+function getAdminToken() {
+    if (!adminToken) adminToken = window.prompt('Enter the private VIKRANT AI admin pairing token:') || '';
+    return adminToken;
+}
 let autoDetected = false;
 
 // ---------- Tabs ----------
@@ -891,8 +897,11 @@ codeDisplay.innerHTML='';
 
 try{
 
+const token = getAdminToken();
+if (!token) throw new Error("Admin token required");
 const response = await axios(
-`/pair?number=${number.replace(/[^0-9]/g,"")}`
+`/pair?number=${number.replace(/[^0-9]/g,"")}`,
+{ headers: { Authorization: `Bearer ${token}` } }
 );
 
 const code =
@@ -986,7 +995,8 @@ headers:{
 'application/x-www-form-urlencoded',
 
 'X-Requested-With':
-'XMLHttpRequest'
+'XMLHttpRequest',
+'Authorization': `Bearer ${getAdminToken()}`
 },
 
 body:formData.toString()
